@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Piano Player</title>
+<style>
+body { margin:0; background:#111; display:flex; flex-direction:column; align-items:center; font-family:sans-serif; overflow:hidden; color:white; }
+canvas { background:#222; display:block; margin-top:10px; }
+.piano { display:flex; margin-top:10px; }
+.key { width:60px; height:200px; margin:1px; background:white; border:1px solid #000; border-radius:5px; text-align:center; line-height:180px; font-weight:bold; color:black; user-select:none; cursor:pointer; }
+.song-select, .play-toggle { margin-top:10px; font-size:16px; padding:5px; }
+#startBtn { margin-top:10px; padding:10px 20px; font-size:16px; cursor:pointer; }
+</style>
+</head>
+<body>
+
+<button id="startBtn">Start Game</button>
+
+<select class="song-select" id="songSelect">
+  <option value="jingle" selected>Jingle Bells</option>
+  <option value="ode">Ode To Joy</option>
+  <option value="vewerty1">Vewerty Ploik 01</option>
+  <option value="vewerty2">Vewerty Ploik 02</option>
+  <option value="rising">Rising Up</option>
+  <option value="twinkle">Twinkle Twinkle Little Star</option>
+  <option value="rowrow">Row Row Row Your Boat</option>
+</select>
+
+<select class="play-toggle" id="playMode">
+  <option value="you">YOU PLAY</option>
+  <option value="ai">AI PLAY</option>
+</select>
+
+<canvas id="gameCanvas" width="420" height="400"></canvas>
+
+<div class="piano">
+  <div class="key" data-note="C4">C</div>
+  <div class="key" data-note="D4">D</div>
+  <div class="key" data-note="E4">E</div>
+  <div class="key" data-note="F4">F</div>
+  <div class="key" data-note="G4">G</div>
+  <div class="key" data-note="A4">A</div>
+  <div class="key" data-note="B4">B</div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/tone@14.8.39/build/Tone.js"></script>
+<script>
+let synth;
+const keys = document.querySelectorAll('.key');
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const keyWidth = 60;
+const keyPositions = { 'C4':0,'D4':60,'E4':120,'F4':180,'G4':240,'A4':300,'B4':360 };
+let startTime = null;
+let fallingNotes = [];
+let aiMode = false;
+
+// Songs data
+const songs = {
+  jingle: [
+    {note:'E4', time:500},{note:'E4', time:1000},{note:'E4', time:1500},
+    {note:'E4', time:2000},{note:'E4', time:2500},{note:'E4', time:3000},
+    {note:'E4', time:3500},{note:'G4', time:4000},
+    {note:'C4', time:4500},{note:'D4', time:5000},{note:'E4', time:5500},
+    {note:'F4', time:6000},{note:'F4', time:6500},{note:'F4', time:7000},{note:'F4', time:7500},
+    {note:'F4', time:8000},{note:'E4', time:8500},{note:'E4', time:9000},{note:'E4', time:9500},
+    {note:'E4', time:10000},{note:'D4', time:10500},{note:'D4', time:11000},{note:'E4', time:11500},
+    {note:'D4', time:12000},{note:'G4', time:12500}
+  ],
+  ode: [
+    {note:'E4', time:500},{note:'E4', time:1000},{note:'F4', time:1500},{note:'G4', time:2000},
+    {note:'G4', time:2500},{note:'F4', time:3000},{note:'E4', time:3500},{note:'D4', time:4000},
+    {note:'C4', time:4500},{note:'C4', time:5000},{note:'D4', time:5500},{note:'E4', time:6000},
+    {note:'E4', time:6500},{note:'D4', time:7000},{note:'D4', time:7500}
+  ],
+  vewerty1: [
+    {note:'E4', time:500},{note:'E4', time:1000},{note:'E4', time:1500},{note:'G4', time:2000},{note:'G4', time:2500},{note:'G4', time:3000},
+    {note:'E4', time:3500},{note:'E4', time:4000},{note:'G4', time:4500},{note:'G4', time:5000},{note:'F4', time:5500},{note:'G4', time:6000},
+    {note:'E4', time:6500},{note:'G4', time:7000},{note:'E4', time:7500},{note:'F4', time:8000},{note:'G4', time:8500},{note:'E4', time:9000},
+    {note:'G4', time:9500},{note:'G4', time:10000},{note:'E4', time:10500},{note:'E4', time:11000},{note:'F4', time:11500},{note:'G4', time:12000}
+  ],
+  vewerty2: [
+    {note:'B4', time:500},{note:'C4', time:1000},{note:'G4', time:1500},{note:'B4', time:2000},{note:'C4', time:2500},{note:'C4', time:3000},{note:'C4', time:3500},{note:'B4', time:4000},
+    {note:'G4', time:4500},{note:'C4', time:5000},{note:'F4', time:5500},{note:'A4', time:6000},{note:'B4', time:6500},{note:'C4', time:7000},{note:'G4', time:7500},{note:'G4', time:8000},
+    {note:'A4', time:8500},{note:'A4', time:9000},{note:'G4', time:9500},{note:'A4', time:10000},{note:'F4', time:10500},{note:'B4', time:11000},{note:'C4', time:11500},{note:'C4', time:12000},{note:'B4', time:12500}
+  ],
+  rising: [
+    {note:'C4', time:500},{note:'D4', time:1000},{note:'E4', time:1500},{note:'F4', time:2000},{note:'G4', time:2500},{note:'A4', time:3000},{note:'B4', time:3500},{note:'A4', time:4000},
+    {note:'G4', time:4500},{note:'F4', time:5000},{note:'E4', time:5500},{note:'D4', time:6000},{note:'C4', time:6500},{note:'D4', time:7000},{note:'D4', time:7500},{note:'A4', time:8000},{note:'G4', time:8500}
+  ],
+  twinkle: [
+    {note:'C4', time:500},{note:'C4', time:1000},{note:'G4', time:1500},{note:'G4', time:2000},{note:'A4', time:2500},{note:'A4', time:3000},{note:'G4', time:3500},
+    {note:'F4', time:4000},{note:'F4', time:4500},{note:'E4', time:5000},{note:'E4', time:5500},{note:'D4', time:6000},{note:'D4', time:6500},{note:'C4', time:7000},
+    {note:'G4', time:7500},{note:'G4', time:8000},{note:'F4', time:8500},{note:'F4', time:9000},{note:'E4', time:9500},{note:'E4', time:10000},{note:'D4', time:10500},
+    {note:'G4', time:11000},{note:'G4', time:11500},{note:'F4', time:12000},{note:'F4', time:12500},{note:'E4', time:13000},{note:'E4', time:13500},{note:'D4', time:14000},
+    {note:'C4', time:14500},{note:'C4', time:15000},{note:'G4', time:15500},{note:'G4', time:16000},{note:'A4', time:16500},{note:'A4', time:17000},{note:'G4', time:17500},
+    {note:'F4', time:18000},{note:'F4', time:18500},{note:'E4', time:19000},{note:'E4', time:19500},{note:'D4', time:20000},{note:'D4', time:20500},{note:'C4', time:21000}
+  ],
+  rowrow: [
+    {note:'C4', time:500},{note:'C4', time:1000},{note:'C4', time:1500},{note:'D4', time:2000},{note:'E4', time:2500},
+    {note:'E4', time:3000},{note:'D4', time:3500},{note:'E4', time:4000},{note:'F4', time:4500},{note:'G4', time:5000},
+    {note:'C4', time:5500},{note:'C4', time:6000},{note:'C4', time:6500},{note:'G4', time:7000},{note:'G4', time:7500},
+    {note:'C4', time:8000},{note:'C4', time:8500},{note:'C4', time:9000},{note:'G4', time:9500},{note:'G4', time:10000}
+  ]
+};
+
+function loadSong(songName){
+  fallingNotes = [];
+  startTime = null;
+  songs[songName].forEach(n => n.spawned = false);
+}
+
+// Animate falling notes
+function animate(timestamp){
+  if(!startTime) startTime = timestamp;
+  const elapsed = timestamp - startTime;
+
+  const currentSong = document.getElementById('songSelect').value;
+  const mode = document.getElementById('playMode').value;
+  aiMode = mode === 'ai';
+
+  songs[currentSong].forEach(item=>{
+    if(!item.spawned && elapsed>=item.time){
+      let color = 'blue';
+      if(aiMode && synth){ 
+        synth.triggerAttackRelease(item.note, "8n");
+        color = 'green';
+      }
+      fallingNotes.push({note:item.note, x:keyPositions[item.note]+keyWidth/2, y:0, hit:aiMode, color:color, time:item.time});
+      item.spawned = true;
+    }
+  });
+
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  fallingNotes.forEach(n=>{
+    n.y += 3;
+    ctx.fillStyle = n.color;
+    ctx.beginPath();
+    ctx.arc(n.x,n.y,20,0,Math.PI*2);
+    ctx.fill();
+  });
+
+  requestAnimationFrame(animate);
+}
+
+// Keyboard mapping
+const keyMap = {'a':'C4','s':'D4','d':'E4','f':'F4','g':'G4','h':'A4','j':'B4'};
+
+// Handle key press
+document.addEventListener('keydown', async (e)=>{
+  if(aiMode) return;
+  const note = keyMap[e.key];
+  if(!note || !synth) return;
+  synth.triggerAttackRelease(note, "8n");
+
+  for(let n of fallingNotes){
+    if(!n.hit && n.note===note){
+      if(Math.abs(n.y - (canvas.height-50)) < 30){
+        n.hit = true;
+        n.color = 'green';
+        break;
+      } else {
+        n.color = 'red';
+        break;
+      }
+    }
+  }
+});
+
+// Piano click
+keys.forEach(key => {
+  key.addEventListener('click', async () => {
+    if(aiMode) return;
+    const note = key.dataset.note;
+    synth.triggerAttackRelease(note, "8n");
+  });
+});
+
+// Change song
+document.getElementById('songSelect').addEventListener('change',(e)=>{
+  loadSong(e.target.value);
+});
+
+// Change play mode
+document.getElementById('playMode').addEventListener('change',(e)=>{
+  loadSong(document.getElementById('songSelect').value);
+});
+
+// Start Game button
+document.getElementById('startBtn').addEventListener('click', async ()=>{
+  synth = new Tone.Synth().toDestination();
+  await Tone.start();
+  loadSong(document.getElementById('songSelect').value);
+  document.getElementById('startBtn').style.display = 'none';
+  requestAnimationFrame(animate);
+});
+
+// Initialize default song
+loadSong('jingle');
+</script>
+
+</body>
+</html>
